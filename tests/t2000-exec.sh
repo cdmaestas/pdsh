@@ -16,6 +16,9 @@ test_expect_success 'exec module works' '
 test_debug '
 	echo Output: $OUTPUT
 '
+test_expect_success 'exec module error messages are readable' '
+	pdsh -Rexec -t 5 -w foo true 2>&1 | grep "Cannot specify -t"
+'
 test_expect_success 'exec cmd substitution works ' '
 	OUTPUT=$(pdsh -Rexec -w foo -l buser echo %u %h %n %%)
 	test "$OUTPUT" = "foo: buser foo 0 %"
