@@ -1,0 +1,30 @@
+Source: pdsh
+Section: net
+Priority: optional
+Maintainer: Chris Maestas <12300246+cdmaestas@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ git,
+ libgenders0-dev,
+ libreadline-dev,
+Standards-Version: 4.6.2
+Rules-Requires-Root: no
+Homepage: https://github.com/chaos/pdsh
+
+Package: pdsh
+Architecture: any
+Depends:
+ openssh-client,
+ ${misc:Depends},
+ ${perl:Depends},
+ ${shlibs:Depends},
+Suggests:
+ genders,
+Description: Parallel remote shell program
+ Pdsh is a multithreaded remote shell client which executes commands
+ on multiple remote hosts in parallel. This package also contains pdcp
+ and rpdcp, which copy files in parallel, and dshbak, which formats
+ pdsh output.
+ .
+ It includes the ssh and exec rcmd modules, and the genders, nodeclass
+ (GPFS), and reachable modules.

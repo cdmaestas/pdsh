@@ -1,0 +1,6 @@
+pdsh (2.36-1+local1) unstable; urgency=medium
+
+  * Build from the pdsh source tree, with the reachable and nodeclass
+    modules.
+
+ -- Chris Maestas <12300246+cdmaestas@users.noreply.github.com>  Wed, 23 Dec 2026 12:00:00 -0700

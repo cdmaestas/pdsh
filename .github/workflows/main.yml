@@ -35,6 +35,28 @@ jobs:
     - name: make check
       run: make -j 2 check
 
+  debian:
+    name: debian package
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+    - name: install dependencies
+      run: >
+        sudo apt update &&
+        sudo apt install build-essential debhelper libgenders0-dev
+        libreadline-dev lintian
+    - name: fix permissions
+      run: chmod -R o-w /home/runner || true
+    - name: build
+      run: dpkg-buildpackage -b -us -uc
+    - name: lintian
+      run: lintian --profile debian --info ../pdsh_*.changes
+    - name: install
+      run: sudo apt install ../pdsh_*.deb && pdsh -V
+
   macos:
     name: macos
     runs-on: macos-latest
