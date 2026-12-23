@@ -68,6 +68,12 @@ int rcmd_register_default_rcmd (char *rcmd_name);
  */
 char * rcmd_get_default_module (void);
 
+/*
+ *  Return name of the rcmd module that will be used for host, or NULL
+ *   if there is none.
+ */
+char * rcmd_get_host_module (char *host);
+
 
 /*
  *  Create and rcmd_info object for specified host

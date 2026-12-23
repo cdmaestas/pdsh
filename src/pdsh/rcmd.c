@@ -250,6 +250,16 @@ char * rcmd_get_default_module (void)
     return mod ? mod_get_name (mod) : NULL;
 }
 
+char * rcmd_get_host_module (char *host)
+{
+    struct node_rcmd_info *n = host_rcmd_info (host);
+
+    if (n != NULL && n->rmod != NULL)
+        return (n->rmod->name);
+
+    return (rcmd_get_default_module ());
+}
+
 int rcmd_register_default_rcmd (char *rcmd_name)
 {
     struct rcmd_module *rmod = NULL;
