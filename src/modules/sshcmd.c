@@ -332,7 +332,7 @@ sshcmd_destroy (pipecmd_t p)
  */
 static int arg_has_parameter (const char *arg, const char *s)
 {
-    char *p;
+    const char *p;
     if ((p = strstr (arg, s)) && ((p == arg) || (*(p-1) != '%')))
         return 1;
     return 0;
