@@ -213,4 +213,9 @@ test_expect_success 'ssh works with pdsh -k and multiple targets' '
 '
 unset PDSH_SSH_ARGS
 
+test_expect_success MOD_RCMD_RSH 'rsh is not the default when ssh is available' '
+	pdsh -V >output &&
+	! grep "default: rsh" output
+'
+
 test_done
