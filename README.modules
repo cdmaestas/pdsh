@@ -82,3 +82,9 @@ Module:      misc/reachable
 Package:     pdsh-mod-reachable
 Description: Provides -v option to exclude targets that do not answer.
 Conflicts:   misc/nodeupdown
+
+Module:      misc/nodeclass
+Package:     pdsh-mod-nodeclass
+Description: Provides -n option to target GPFS node classes and node numbers.
+Conflicts:   None
+Requires:    GPFS (IBM Storage Scale)

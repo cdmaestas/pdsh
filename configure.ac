@@ -203,6 +203,12 @@ AM_CONDITIONAL([WITH_NETGROUP], [test "$ac_with_netgroup" = "yes"])
 AC_REACHABLE
 AM_CONDITIONAL([WITH_REACHABLE], [test "$ac_with_reachable" = "yes"])
 
+#
+# Determine whether to build nodeclass module (support GPFS node classes)
+#
+AC_NODECLASS
+AM_CONDITIONAL([WITH_NODECLASS], [test "$ac_with_nodeclass" = "yes"])
+
 dnl
 dnl check for whether to include readline support
 dnl

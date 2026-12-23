@@ -313,6 +313,20 @@ The \fI-U\fR, \fI-W\fR, and \fI-o\fR options require \fI-v\fR.
 Settings in ssh_config(5), such as HostName, Port, and ProxyJump, are not
 used for the check. Do not use \fI-v\fR with hosts that depend on them.
 
+.SH "nodeclass module options"
+The \fBnodeclass\fR module allows \fBpdsh\fR to target nodes of a GPFS
+(IBM Storage Scale) cluster. It runs the mmlscluster(8) and
+mmlsnodeclass(8) commands, which must be in PATH or in /usr/lpp/mmfs/bin.
+\fBpdsh\fR connects to the admin node name of each node.
+.TP
+.I "-n class[,class,...]"
+Target the nodes in GPFS node class \fIclass\fR, which may also be a node
+number or a range of node numbers, e.g. \fI-n nsdNodes,3,20-24\fR. Numbers
+in a range that are not in use are ignored. This option may be used
+multiple times, and a node that matches more than one class or number is
+targeted once. It is an error if a class does not exist, or if no node
+has a given number.
+
 .SH "slurm module options"
 The \fBslurm\fI module allows \fBpdsh\fR to target nodes based on 
 currently running SLURM jobs. The \fBslurm\fR module is typically

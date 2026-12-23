@@ -85,6 +85,7 @@ Requires: pdsh-rcmd
 %{expand: %pdsh_opt torque}
 %{expand: %pdsh_opt rms}
 %{expand: %pdsh_opt reachable}
+%{expand: %pdsh_opt nodeclass}
 
 #
 # Other options:
@@ -223,6 +224,14 @@ Group:     System Environment/Base
 %description mod-reachable
 Pdsh module providing -v functionality by connecting to each target.
 
+%package   mod-nodeclass
+Summary:   Provides GPFS node class support for pdsh
+Group:     System Environment/Base
+Requires:  gpfs.base
+%description mod-nodeclass
+Pdsh module providing support for targeting nodes by GPFS (IBM Storage
+Scale) node class or node number.
+
 
 
 ##############################################################################
@@ -261,7 +270,9 @@ Pdsh module providing -v functionality by connecting to each target.
     %{?_with_netgroup}      \
     %{?_without_netgroup}   \
     %{?_with_reachable}     \
-    %{?_without_reachable}
+    %{?_without_reachable}  \
+    %{?_with_nodeclass}     \
+    %{?_without_nodeclass}
     
            
 make %{_smp_mflags} CFLAGS="$RPM_OPT_FLAGS"
@@ -393,6 +404,13 @@ rm -rf "$RPM_BUILD_ROOT"
 %files mod-reachable
 %defattr(-,root,root)
 %{_libdir}/pdsh/reachable.*
+%endif
+##############################################################################
+
+%if %{?_with_nodeclass:1}%{!?_with_nodeclass:0}
+%files mod-nodeclass
+%defattr(-,root,root)
+%{_libdir}/pdsh/nodeclass.*
 %endif
 ##############################################################################
 

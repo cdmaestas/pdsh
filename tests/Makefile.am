@@ -19,6 +19,7 @@ check_SCRIPTS = \
     t1002-dshgroup.sh \
     t1003-slurm.sh \
     t1004-reachable.sh \
+    t1005-nodeclass.sh \
     t2000-exec.sh \
     t2001-ssh.sh \
     t2002-mrsh.sh \
