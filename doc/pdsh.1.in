@@ -1,4 +1,4 @@
-\." $Id$
+.\" $Id$
 .\"
 .\"
 .TH "@PACKAGE@" "1" "@host_os@" "@PDSH_VERSION@"
