@@ -1,5 +1,5 @@
 Name: pdsh
-Version: 2.34
+Version: 2.36
 Release: 1
 
 Summary: Parallel remote shell program
