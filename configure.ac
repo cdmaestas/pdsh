@@ -67,9 +67,14 @@ else
    *-*-hpux*)
      LDFLAGS="$LDFLAGS -Wl,-E"
    ;;
+   *-*-darwin*)
+     # ensure modules use err/errx from pdsh and not libSystem
+     DARWIN_MODULE_LDFLAGS="-Wl,-flat_namespace -Wl,-undefined,dynamic_lookup"
+   ;;
    esac
 fi
 AC_SUBST(AIX_PDSH_LDFLAGS)
+AC_SUBST(DARWIN_MODULE_LDFLAGS)
 
 
 # Checks for libraries.

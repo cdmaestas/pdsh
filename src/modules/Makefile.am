@@ -99,7 +99,7 @@ BUILT_SOURCES = \
 	$(VERSION_SCRIPT)
 
 MODULE_FLAGS = \
-	-module -avoid-version $(OTHER_FLAGS)
+	-module -avoid-version $(OTHER_FLAGS) $(DARWIN_MODULE_LDFLAGS)
 endif
 
 nodist_libmods_la_SOURCES = \
