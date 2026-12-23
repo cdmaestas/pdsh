@@ -197,6 +197,12 @@ AM_CONDITIONAL([WITH_DSHGROUP], [test "$ac_with_dshgroup" = "yes"])
 AC_NETGROUP
 AM_CONDITIONAL([WITH_NETGROUP], [test "$ac_with_netgroup" = "yes"])
 
+#
+# Determine whether to build reachable module
+#
+AC_REACHABLE
+AM_CONDITIONAL([WITH_REACHABLE], [test "$ac_with_reachable" = "yes"])
+
 dnl
 dnl check for whether to include readline support
 dnl

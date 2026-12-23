@@ -31,7 +31,7 @@ Requires: pdsh-rcmd
 #
 #  Definition of default packages to build on various platforms:
 # 
-%define _defaults ssh exec readline
+%define _defaults ssh exec readline reachable
 
 #   LLNL system defaults
 %if 0%{?chaos}
@@ -84,6 +84,7 @@ Requires: pdsh-rcmd
 %{expand: %pdsh_opt slurm}
 %{expand: %pdsh_opt torque}
 %{expand: %pdsh_opt rms}
+%{expand: %pdsh_opt reachable}
 
 #
 # Other options:
@@ -216,6 +217,12 @@ Requires:  torque
 Pdsh module providing support for gathering the list of target nodes
 from an allocated Torque job.
 
+%package   mod-reachable
+Summary:   Provides support for excluding targets that do not answer
+Group:     System Environment/Base
+%description mod-reachable
+Pdsh module providing -v functionality by connecting to each target.
+
 
 
 ##############################################################################
@@ -252,7 +259,9 @@ from an allocated Torque job.
     %{?_with_dshgroups}     \
     %{?_without_dshgroups}  \
     %{?_with_netgroup}      \
-    %{?_without_netgroup} 
+    %{?_without_netgroup}   \
+    %{?_with_reachable}     \
+    %{?_without_reachable}
     
            
 make %{_smp_mflags} CFLAGS="$RPM_OPT_FLAGS"
@@ -377,6 +386,13 @@ rm -rf "$RPM_BUILD_ROOT"
 %files mod-torque
 %defattr(-,root,root)
 %{_libdir}/pdsh/torque.*
+%endif
+##############################################################################
+
+%if %{?_with_reachable:1}%{!?_with_reachable:0}
+%files mod-reachable
+%defattr(-,root,root)
+%{_libdir}/pdsh/reachable.*
 %endif
 ##############################################################################
 

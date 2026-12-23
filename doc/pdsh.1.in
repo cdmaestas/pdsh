@@ -288,6 +288,31 @@ environment variable.
 .I "-v"
 Eliminate target nodes that are considered "down" by libnodeupdown.
 
+.SH "reachable module options"
+The \fBreachable\fR module checks that targets answer before running
+anything on them. It connects to the port used by the ssh, rsh, mrsh, or
+krb4 rcmd module. Targets of other rcmd modules are not checked. This
+module may not be used with the \fBnodeupdown\fR module, which also
+provides \fI-v\fR.
+.TP
+.I "-v"
+Exclude targets that do not answer. The excluded hosts are listed on
+stderr. Up to \fIfanout\fR targets are checked at a time.
+.TP
+.I "-U file"
+Write the excluded hosts to \fIfile\fR, one per line. The file is
+empty if every target answered.
+.TP
+.I "-W seconds"
+Set the time to wait for an answer. Default is 2 seconds.
+.TP
+.I "-o port"
+Set the port to check for ssh targets. Default is 22.
+.PP
+The \fI-U\fR, \fI-W\fR, and \fI-o\fR options require \fI-v\fR.
+Settings in ssh_config(5), such as HostName, Port, and ProxyJump, are not
+used for the check. Do not use \fI-v\fR with hosts that depend on them.
+
 .SH "slurm module options"
 The \fBslurm\fI module allows \fBpdsh\fR to target nodes based on 
 currently running SLURM jobs. The \fBslurm\fR module is typically

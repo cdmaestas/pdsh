@@ -18,6 +18,7 @@ check_SCRIPTS = \
     t1001-genders.sh \
     t1002-dshgroup.sh \
     t1003-slurm.sh \
+    t1004-reachable.sh \
     t2000-exec.sh \
     t2001-ssh.sh \
     t2002-mrsh.sh \

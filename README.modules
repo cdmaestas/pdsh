@@ -54,7 +54,7 @@ Requires:    libgenders
 Module:      misc/nodeupdown
 Package:     pdsh-mod-nodeupdown
 Description: Provides -v option using nodeupdown library
-Conflicts:   None
+Conflicts:   misc/reachable
 Requires:    libnodeupdown
 
 Module:      misc/machines
@@ -77,3 +77,8 @@ Module:      misc/netgroup
 Package:     pdsh-mod-netgroup
 Description: Allows list of targets to be build from netgroups.
 Conflicts:   misc/genders, misc/dshgroup, misc/nodeattr
+
+Module:      misc/reachable
+Package:     pdsh-mod-reachable
+Description: Provides -v option to exclude targets that do not answer.
+Conflicts:   misc/nodeupdown

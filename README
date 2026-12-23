@@ -13,8 +13,9 @@ See the man page in the doc directory for usage information.
 
 Pdsh uses GNU autoconf for configuration.  Dynamically loadable
 modules of each shell service (as well as other features) will be
-compiled based on configuration.  By default, the ssh and exec modules
-are compiled, as is Kerberos IV if it exists on the system.
+compiled based on configuration.  By default, the ssh, exec, and
+reachable modules are compiled, as is Kerberos IV if it exists on the
+system.
 
 The README.modules file distributed with pdsh contains a description
 of each module available, as well as its requirements and/or 
@@ -55,6 +56,9 @@ To configure in additional feature modules:
 --with-nodeupdown
         Enable support of dynamic elimination of down nodes through
         the nodeupdown(3) library. 
+
+--without-reachable
+        Disable support for excluding targets that do not answer.
 
 --with-mrsh
         Enable support of mrsh(1) remote shell service.
