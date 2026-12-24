@@ -302,11 +302,19 @@ static int _pipecmd (char *path, char *args[], int *fd2p, pid_t *ppid)
 
     if (fd2p && socketpair (AF_UNIX, SOCK_STREAM, 0, esp) < 0) {
         err ("%p: pipecmd: socketpair: %m\n");
+        close (sp[0]);
+        close (sp[1]);
         return (-1);
     }
 
     if ((*ppid = fork ()) < 0) {
         err ("%p: pipecmd: fork: %m\n");
+        close (sp[0]);
+        close (sp[1]);
+        if (fd2p) {
+            close (esp[0]);
+            close (esp[1]);
+        }
         return (-1);
     }
 
