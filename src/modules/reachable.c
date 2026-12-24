@@ -74,8 +74,9 @@ static struct rcmd_port {
 /*
  *  Result of a check, used as the exit code of the process doing it
  */
-#define TARGET_UP   10
-#define TARGET_DOWN 11
+#define TARGET_UP      10
+#define TARGET_DOWN    11
+#define TARGET_UNKNOWN 12   /* lookup failed */
 
 struct target {
     char *host;
@@ -93,6 +94,7 @@ static bool  verify        = false;
 static bool  need_verify   = false;
 static char *report_file   = NULL;
 static int   check_timeout = DEFAULT_CHECK_TIMEOUT;
+static int   check_status  = TARGET_UNKNOWN;
 
 /*
  * Export pdsh module operations structure
@@ -205,7 +207,7 @@ static int host_port (char *host)
 
 static void check_alarm (int signum)
 {
-    _exit (TARGET_DOWN);
+    _exit (check_status);
 }
 
 /*
@@ -254,7 +256,9 @@ static int check_target (char *host, int port)
     snprintf (service, sizeof (service), "%d", port);
 
     if (getaddrinfo (host, service, &hints, &res) != 0)
-        return (TARGET_DOWN);
+        return (TARGET_UNKNOWN);
+
+    check_status = TARGET_DOWN;
 
     for (ai = res; ai != NULL; ai = ai->ai_next)
         n++;
@@ -322,30 +326,30 @@ static void check_targets (struct target *targets, int n)
     }
 }
 
-static void report_down_hosts (hostlist_t down, FILE *fp)
+/*
+ *  List excluded hosts on stderr, and in file fp if it is not NULL
+ */
+static void report_hosts (char *reason, hostlist_t hosts, FILE *fp)
 {
     hostlist_iterator_t i;
     char buf[1024];
     char *host;
 
-    if (hostlist_count (down) > 0) {
-        int n = hostlist_ranged_string (down, sizeof (buf), buf);
-        err ("%p: excluding unreachable hosts: %s%s\n", buf,
+    if (hostlist_count (hosts) > 0) {
+        int n = hostlist_ranged_string (hosts, sizeof (buf), buf);
+        err ("%p: excluding %s: %s%s\n", reason, buf,
              n < 0 ? "[truncated]" : "");
     }
 
     if (fp == NULL)
         return;
 
-    i = hostlist_iterator_create (down);
+    i = hostlist_iterator_create (hosts);
     while ((host = hostlist_next (i))) {
         fprintf (fp, "%s\n", host);
         free (host);
     }
     hostlist_iterator_destroy (i);
-
-    if (fclose (fp) != 0)
-        errx ("%p: %s: %m\n", report_file);
 }
 
 /*
@@ -354,7 +358,7 @@ static void report_down_hosts (hostlist_t down, FILE *fp)
  */
 static int mod_reachable_postop (opt_t *opt)
 {
-    hostlist_t up, down;
+    hostlist_t up, down, unknown, hl;
     struct target *targets;
     FILE *fp = NULL;
     char *host;
@@ -374,6 +378,7 @@ static int mod_reachable_postop (opt_t *opt)
 
     up = hostlist_create (NULL);
     down = hostlist_create (NULL);
+    unknown = hostlist_create (NULL);
     targets = Malloc (max * sizeof (*targets));
 
     do {
@@ -386,15 +391,26 @@ static int mod_reachable_postop (opt_t *opt)
         check_targets (targets, n);
 
         for (i = 0; i < n; i++) {
-            hostlist_push_host (targets[i].status == TARGET_UP ? up : down, targets[i].host);
+            if (targets[i].status == TARGET_UP)
+                hl = up;
+            else if (targets[i].status == TARGET_DOWN)
+                hl = down;
+            else
+                hl = unknown;
+            hostlist_push_host (hl, targets[i].host);
             free (targets[i].host);
         }
     } while (n > 0);
 
-    report_down_hosts (down, fp);
+    report_hosts ("unreachable hosts", down, fp);
+    report_hosts ("hosts that failed lookup", unknown, fp);
+
+    if (fp && fclose (fp) != 0)
+        errx ("%p: %s: %m\n", report_file);
 
     Free ((void **) &targets);
     hostlist_destroy (down);
+    hostlist_destroy (unknown);
     hostlist_destroy (opt->wcoll);
     opt->wcoll = up;
 

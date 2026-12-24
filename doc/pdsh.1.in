@@ -297,7 +297,8 @@ provides \fI-v\fR.
 .TP
 .I "-v"
 Exclude targets that do not answer. The excluded hosts are listed on
-stderr. Up to \fIfanout\fR targets are checked at a time.
+stderr, with those that failed lookup listed separately. Up to
+\fIfanout\fR targets are checked at a time.
 .TP
 .I "-U file"
 Write the excluded hosts to \fIfile\fR, one per line. The file is

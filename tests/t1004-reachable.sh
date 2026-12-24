@@ -142,6 +142,14 @@ test_expect_success LOOKUP 'lookups end after -W seconds' '
 	! grep "^slow" output &&
 	grep "slow\[1-6\]" err
 '
+test_expect_success LOOKUP 'failed lookups are listed separately' '
+	lookup_pdsh -Rssh -W 1 -v -o $PORT -U report \
+		-w unknown1,$DOWN,slow1,$UP command 2>err &&
+	grep "excluding unreachable hosts: $DOWN\$" err &&
+	grep "excluding hosts that failed lookup: unknown1,slow1\$" err &&
+	printf "$DOWN\nunknown1\nslow1\n" >expected &&
+	test_cmp expected report
+'
 for opt in "-U report" "-W 1" "-o 22"; do
 	test_expect_success "$opt requires -v" "
 		test_must_fail pdsh -Rssh $opt -w $UP command 2>err &&
