@@ -933,7 +933,7 @@ test "$USER" = "root" || test_set_prereq NOTROOT
 #
 test "$(expr 9 - 2)" = "7" &&      test_set_prereq EXPR
 
-#  Function to generate a random number
+#  Function to generate a random number, from 1 to $1 if given
 # 
 random() { 
    R=$RANDOM
@@ -945,7 +945,7 @@ random() {
       fi
    fi
    if test -n "${1}"; then
-      R=$(expr $R % $1)
+      R=$(expr $R % $1 + 1)
    fi
    echo $R
 }
