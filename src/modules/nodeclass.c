@@ -26,6 +26,8 @@
 
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <ctype.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +83,7 @@ static hostlist_t mod_nodeclass_wcoll (opt_t *);
 
 static List node_args = NULL;
 static List nodes     = NULL;
+static List classes   = NULL;   /* classes with no output yet */
 
 /*
  * Export pdsh module operations structure
@@ -138,6 +141,8 @@ static int mod_nodeclass_exit (void)
         list_destroy (node_args);
     if (nodes)
         list_destroy (nodes);
+    if (classes)
+        list_destroy (classes);
     return (0);
 }
 
@@ -157,6 +162,9 @@ static FILE * command_open (char *argv[], pid_t *pid)
     char path[1024];
     FILE *fp;
     int fds[2];
+
+    /*  waitpid() fails if the caller of pdsh ignores SIGCHLD */
+    signal (SIGCHLD, SIG_DFL);
 
     if (pipe (fds) < 0)
         errx ("%p: nodeclass: pipe: %m\n");
@@ -183,6 +191,34 @@ static FILE * command_open (char *argv[], pid_t *pid)
 }
 
 /*
+ *  Decode %XX in place. GPFS uses it for `:' and other characters that
+ *    are special in -Y output.
+ */
+static char * decode_field (char *field)
+{
+    char *in = field;
+    char *out = field;
+    char hex[3] = "";
+    int c;
+
+    while (*in) {
+        if (in[0] == '%' && isxdigit ((unsigned char) in[1])
+                         && isxdigit ((unsigned char) in[2])) {
+            memcpy (hex, in + 1, 2);
+            if ((c = strtol (hex, NULL, 16)) != 0) {
+                *out++ = c;
+                in += 3;
+                continue;
+            }
+        }
+        *out++ = *in++;
+    }
+    *out = '\0';
+
+    return (field);
+}
+
+/*
  *  Split line on `:', keeping empty fields.
  */
 static int split_fields (char *line, char *fields[])
@@ -191,7 +227,7 @@ static int split_fields (char *line, char *fields[])
 
     line[strcspn (line, "\n")] = '\0';
     while (line && n < MAX_FIELDS)
-        fields[n++] = strsep (&line, ":");
+        fields[n++] = decode_field (strsep (&line, ":"));
 
     return (n);
 }
@@ -222,14 +258,20 @@ static void command_read (char *argv[], char *type, RecordF f, void *arg)
     char *header = NULL;
     char *line = NULL;
     size_t size = 0;
+    ssize_t len;
     pid_t pid;
     int status;
+    int count = 0;
+    bool cut = false;
     FILE *fp = command_open (argv, &pid);
 
     memset (&r, 0, sizeof (r));
     r.cmd = argv[0];
 
-    while (getline (&line, &size, fp) > 0) {
+    while ((len = getline (&line, &size, fp)) > 0) {
+        if ((cut = (line[len - 1] != '\n')))
+            break;
+
         r.nvalues = split_fields (line, r.values);
         if (r.nvalues < 3 || strcmp (r.values[1], type) != 0)
             continue;
@@ -242,8 +284,10 @@ static void command_read (char *argv[], char *type, RecordF f, void *arg)
             header = line;
             line = NULL;
             size = 0;
-        } else
+        } else {
             f (&r, arg);
+            count++;
+        }
     }
 
     fclose (fp);
@@ -257,6 +301,8 @@ static void command_read (char *argv[], char *type, RecordF f, void *arg)
         errx ("%p: nodeclass: waitpid: %m\n");
     if (status != 0)
         errx ("%p: nodeclass: %s failed\n", argv[0]);
+    if (cut || count == 0)
+        errx ("%p: nodeclass: output of %s is incomplete\n", argv[0]);
 }
 
 static void add_node (struct record *r, void *arg)
@@ -274,6 +320,11 @@ static int find_daemon_name (struct node *n, char *name)
     return (strcmp (n->daemon, name) == 0);
 }
 
+static int find_string (char *s, char *key)
+{
+    return (strcmp (s, key) == 0);
+}
+
 /*
  *  Append members of one class to hostlist. pdsh connects to the admin
  *    name of a node, which may differ from its daemon name.
@@ -286,9 +337,11 @@ static void add_class (struct record *r, void *arg)
     struct node *n;
     char *name;
 
+    name = record_get (r, "nodeClass");
+    list_delete_all (classes, (ListFindF) find_string, name);
+
     if (list_is_empty (members))
-        err ("%p: nodeclass: class %s has no nodes\n",
-             record_get (r, "nodeClass"));
+        err ("%p: nodeclass: class %s has no nodes\n", name);
 
     while ((name = list_next (i))) {
         n = list_find_first (nodes, (ListFindF) find_daemon_name, name);
@@ -340,7 +393,7 @@ static hostlist_t mod_nodeclass_wcoll (opt_t *opt)
 {
     char *cluster_argv[] = { "mmlscluster", "-Y", NULL };
     char *class_argv[]   = { "mmlsnodeclass", NULL, "-Y", NULL };
-    char *classes = NULL;
+    char *class_arg = NULL;
     char *arg;
     hostlist_t hl;
     ListIterator i;
@@ -351,6 +404,7 @@ static hostlist_t mod_nodeclass_wcoll (opt_t *opt)
     nodes = list_create ((ListDelF) node_destroy);
     command_read (cluster_argv, "clusterNode", add_node, NULL);
 
+    classes = list_create (NULL);
     hl = hostlist_create (NULL);
     i = list_iterator_create (node_args);
     while ((arg = list_next (i))) {
@@ -358,17 +412,22 @@ static hostlist_t mod_nodeclass_wcoll (opt_t *opt)
         if (*arg == '-' || arg[strspn (arg, "0123456789-.")] == '\0')
             add_range (hl, arg);
         else {
-            if (classes)
-                xstrcatchar (&classes, ',');
-            xstrcat (&classes, arg);
+            if (class_arg)
+                xstrcatchar (&class_arg, ',');
+            xstrcat (&class_arg, arg);
+            list_append (classes, arg);
         }
     }
     list_iterator_destroy (i);
 
-    if (classes) {
-        class_argv[1] = classes;
+    if (class_arg) {
+        class_argv[1] = class_arg;
         command_read (class_argv, "", add_class, hl);
-        Free ((void **) &classes);
+        Free ((void **) &class_arg);
+
+        if ((arg = list_peek (classes)))
+            errx ("%p: nodeclass: no class %s in output of mmlsnodeclass\n",
+                  arg);
     }
 
     hostlist_uniq (hl);

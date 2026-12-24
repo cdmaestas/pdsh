@@ -26,6 +26,7 @@ cat >mmlscluster <<EOF
 #!$SHELL_PATH
 test "\$*" = "-Y" || exit 1
 test -z "\$CLUSTER_FAILS" || exit 1
+test -z "\$CLUSTER_OUTPUT" || exec cat \$CLUSTER_OUTPUT
 cat <<END
 mmlscluster:clusterSummary:HEADER:version:reserved:reserved:clusterName:
 mmlscluster:clusterNode:HEADER:version:reserved:reserved:nodeNumber:daemonNodeName:ipAddress:adminNodeName:designation:
@@ -52,6 +53,11 @@ for class in \$(echo \$1 | tr , ' '); do
 	aixNodes)    echo \$P:aixNodes:system:::: ;;
 	large)       L=\$(cat large)
 	             echo \$P:large:user::\$L:\$L: ;;
+	encoded)     echo \$P:encoded:user::foo1%2Cfoo4%2ddata:foo1%2Cfoo4%2ddata: ;;
+	a%b)         echo \$P:a%25b:user::foo%zz,foo%00,foo%:foo%zz,foo%00,foo%: ;;
+	cut)         printf \$P:cut:user::foo1,foo10:foo1,foo1 ;;
+	short)       echo \$P:short:user::foo1 ;;
+	lost)        ;;
 	*)           echo "mmlsnodeclass: \$class was not found." >&2
 	             RC=1 ;;
 	esac
@@ -136,6 +142,55 @@ test_expect_success 'WCOLL is not used if a class has no nodes' '
 		test_must_fail pdsh -Rexec -n aixNodes echo %h >output
 	) &&
 	! test -s output
+'
+test_expect_success 'encoded values are decoded' '
+	test "$(targets -n encoded)" = "foo1 foo4"
+'
+test_expect_success 'invalid encodings are left alone' '
+	test "$(targets -n a%b)" = "foo% foo%00 foo%zz"
+'
+test_expect_success 'fields and records may be in any order' '
+	cat >reordered <<-EOF &&
+	mmlscluster:commentNode:HEADER:comment_enc:nodeNumber:adminNodeName:
+	mmlscluster:clusterNode:HEADER:new:adminNodeName:version:nodeNumber:daemonNodeName:
+	mmlscluster:clusterNode:0:x:bar4:2:4:foo4-data:
+	mmlscluster:commentNode:0:x:4:wrong:
+	mmlscluster:clusterNode:0:x:bar2:2:2:foo2:
+	EOF
+	(
+		export CLUSTER_OUTPUT=reordered &&
+		test "$(targets -n nsdNodes)" = "bar2 bar4" &&
+		test "$(targets -n 4)" = "bar4"
+	)
+'
+for class in cut short lost; do
+	test_expect_success "pdsh fails if output for a class is incomplete ($class)" "
+		test_must_fail pdsh -Rexec -n quorumNodes,$class echo %h \
+			>output 2>err &&
+		! test -s output &&
+		grep 'output of mmlsnodeclass' err
+	"
+done
+test_expect_success 'pdsh fails if output of mmlscluster is incomplete' '
+	./mmlscluster -Y >full &&
+	: >empty &&
+	grep -v HEADER full >noheader &&
+	grep -v "clusterNode:0" full >nonodes &&
+	head -c $(($(wc -c <full) - 5)) full >cut &&
+	for f in empty noheader nonodes cut; do
+		(
+			export CLUSTER_OUTPUT=$f &&
+			test_must_fail pdsh -Rexec -n quorumNodes echo %h \
+				>output 2>err
+		) &&
+		! test -s output &&
+		grep "output of mmlscluster" err || return 1
+	done
+'
+test_expect_success 'nodeclass works if SIGCHLD is ignored' '
+	perl -e "\$SIG{CHLD} = q(IGNORE); exec @ARGV" \
+		pdsh -Rexec -N -n 1 echo %h >output &&
+	grep foo1 output
 '
 for arg in 0 4-2 1- 1-2-3 1.5 1... -5 --all; do
 	test_expect_success "-n $arg is rejected" "
