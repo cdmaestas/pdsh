@@ -316,8 +316,9 @@ sshcmd_destroy (pipecmd_t p)
 {
     int status = 0;
 
+    /*  p is NULL if ssh could not be started */
     if (pipecmd_wait (p, &status) < 0)
-        err ("%p: %S: wait on ssh cmd: %m\n", pipecmd_target (p));
+        return (1);
 
     pipecmd_destroy (p);
 

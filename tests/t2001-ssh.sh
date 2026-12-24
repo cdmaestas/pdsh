@@ -153,6 +153,19 @@ test_debug '
 	echo Output: "$OUTPUT"
 '
 #
+#  With a low limit on open files, some of the ssh processes can not be
+#   started, but every target must be accounted for.
+#
+test_expect_success 'ssh works if pdsh runs out of open files' '
+	(
+		ulimit -n 40 &&
+		pdsh -Rssh -f 32 -w foo[0-99] hostname >output 2>err
+	) &&
+	test $(cat output | wc -l) -gt 0 &&
+	test $(($(grep -c ": .*hostname" output) + \
+		$(grep -c "failed for host" err))) = 100
+'
+#
 #  Exit code tests:
 #
 #  If adding new general tests for ssh module, place above here,
