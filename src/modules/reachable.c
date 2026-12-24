@@ -88,6 +88,7 @@ static int reachable_opt_v (opt_t *, int, char *);
 static int reachable_opt_U (opt_t *, int, char *);
 static int reachable_opt_W (opt_t *, int, char *);
 static int reachable_opt_o (opt_t *, int, char *);
+static int mod_reachable_exit (void);
 static int mod_reachable_postop (opt_t *);
 
 static bool  verify        = false;
@@ -101,7 +102,7 @@ static int   check_status  = TARGET_UNKNOWN;
  */
 struct pdsh_module_operations reachable_module_ops = {
     (ModInitF)       NULL,
-    (ModExitF)       NULL,
+    (ModExitF)       mod_reachable_exit,
     (ModReadWcollF)  NULL,
     (ModPostOpF)     mod_reachable_postop
 };
@@ -148,6 +149,13 @@ struct pdsh_module pdsh_module_info = {
   &reachable_rcmd_ops,
   &reachable_module_options[0],
 };
+
+static int mod_reachable_exit (void)
+{
+    if (report_file)
+        Free ((void **) &report_file);
+    return (0);
+}
 
 static int parse_number (int opt, char *arg, int max)
 {
@@ -249,6 +257,7 @@ static int check_target (char *host, int port)
     struct addrinfo hints, *res, *ai;
     struct xpollfd *xfds;
     char service[16];
+    int status = TARGET_DOWN;
     int i, n = 0;
 
     memset (&hints, 0, sizeof (hints));
@@ -265,9 +274,9 @@ static int check_target (char *host, int port)
     xfds = Malloc (n * sizeof (*xfds));
 
     if ((n = connect_all (res, xfds)) < 0)
-        return (TARGET_UP);
+        status = TARGET_UP;
 
-    while (n > 0) {
+    while (n > 0 && status == TARGET_DOWN) {
         if (xpoll (xfds, n, -1) < 0) {
             if (errno == EINTR)
                 continue;
@@ -280,12 +289,16 @@ static int check_target (char *host, int port)
             if (!xfds[i].revents)
                 continue;
             if (!getsockopt (xfds[i].fd, SOL_SOCKET, SO_ERROR, &e, &len) && !e)
-                return (TARGET_UP);
+                status = TARGET_UP;
             close (xfds[i].fd);
             xfds[i] = xfds[--n];
         }
     }
-    return (TARGET_DOWN);
+
+    freeaddrinfo (res);
+    Free ((void **) &xfds);
+
+    return (status);
 }
 
 /*
@@ -320,7 +333,8 @@ static void check_targets (struct target *targets, int n)
             if (errno != EINTR)
                 errx ("%p: reachable: waitpid: %m\n");
         }
-        if (!WIFEXITED (status) || WEXITSTATUS (status) < TARGET_UP)
+        if (!WIFEXITED (status) || WEXITSTATUS (status) < TARGET_UP
+                                || WEXITSTATUS (status) > TARGET_UNKNOWN)
             errx ("%p: reachable: failed to check %S\n", targets[i].host);
         targets[i].status = WEXITSTATUS (status);
     }
