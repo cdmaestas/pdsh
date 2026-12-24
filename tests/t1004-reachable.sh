@@ -89,6 +89,10 @@ test_expect_success '-U writes excluded targets to a file' '
 	printf "$DOWN\n127.0.0.3\n" >expected &&
 	test_cmp expected report
 '
+test_expect_success 'excluded targets do not change the exit value of -S' '
+	pdsh -Rssh -W 1 -S -v -o $PORT -U report -w $UP,$DOWN command &&
+	test -s report
+'
 test_expect_success '-U clears an old report' '
 	echo old >report &&
 	pdsh -Rssh -W 1 -v -o $PORT -U report -w $UP command &&

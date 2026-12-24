@@ -303,6 +303,9 @@ stderr, with those that failed lookup listed separately. Up to
 .I "-U file"
 Write the excluded hosts to \fIfile\fR, one per line. The file is
 empty if every target answered.
+.IP
+Excluded hosts do not change the exit value of \fI-S\fR. A script can
+check whether \fIfile\fR is empty to find out if any hosts were excluded.
 .TP
 .I "-W seconds"
 Set the time to wait for an answer, including the time to look up the
