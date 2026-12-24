@@ -304,7 +304,9 @@ Write the excluded hosts to \fIfile\fR, one per line. The file is
 empty if every target answered.
 .TP
 .I "-W seconds"
-Set the time to wait for an answer. Default is 2 seconds.
+Set the time to wait for an answer, including the time to look up the
+address of the target. Default is 2 seconds. If DNS is slow, use a larger
+value or add the targets to hosts(5).
 .TP
 .I "-o port"
 Set the port to check for ssh targets. Default is 22.

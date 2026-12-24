@@ -30,6 +30,12 @@ check_SCRIPTS = \
 TESTS = \
     $(check_SCRIPTS)
 
+check_LTLIBRARIES = \
+    liblookup.la
+
+liblookup_la_SOURCES = lookup.c
+liblookup_la_LDFLAGS = -avoid-version -rpath /foo
+
 EXTRA_DIST = \
     $(check_SCRIPTS) \
     test-lib.sh \

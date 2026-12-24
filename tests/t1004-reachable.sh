@@ -78,6 +78,11 @@ test_expect_success 'every address of a target is tried' '
 	pdsh -Rssh -W 1 -v -o $PORT -w localhost command >output &&
 	grep "^localhost: .*command" output
 '
+test_expect_success '-v works if SIGCHLD is ignored' '
+	perl -e "\$SIG{CHLD} = q(IGNORE); exec @ARGV" \
+		pdsh -Rssh -W 1 -v -o $PORT -w $UP command >output &&
+	grep "^$UP: .*command" output
+'
 test_expect_success '-U writes excluded targets to a file' '
 	pdsh -Rssh -W 1 -v -o $PORT -U report \
 		-w $DOWN,$UP,127.0.0.3 command &&
@@ -110,6 +115,32 @@ test_expect_success MOD_MISC_DSHGROUP 'targets excluded with -X are not checked'
 		-w $UP,$DOWN command >output &&
 	grep "^$UP: .*command" output &&
 	! test -s report
+'
+
+#
+#  Run pdsh with the stand-in for getaddrinfo() from lookup.c
+#
+LOOKUP=$(ls $TEST_DIRECTORY/.libs/liblookup.so \
+	$TEST_DIRECTORY/.libs/liblookup.dylib 2>/dev/null)
+test -n "$LOOKUP" && test_set_prereq LOOKUP
+
+lookup_pdsh () {
+	LD_PRELOAD=$LOOKUP DYLD_INSERT_LIBRARIES=$LOOKUP pdsh "$@"
+}
+
+test_expect_success LOOKUP 'targets are looked up at the same time' '
+	start=$(date +%s) &&
+	lookup_pdsh -Rssh -W 5 -v -o $PORT -w slow[1-6] command >output &&
+	end=$(date +%s) &&
+	test $(grep -c "^slow" output) = 6 &&
+	test $((end - start)) -lt 5
+'
+test_expect_success LOOKUP 'lookups end after -W seconds' '
+	lookup_pdsh -Rssh -W 1 -v -o $PORT -w slow[1-6],$UP command \
+		>output 2>err &&
+	grep "^$UP: .*command" output &&
+	! grep "^slow" output &&
+	grep "slow\[1-6\]" err
 '
 for opt in "-U report" "-W 1" "-o 22"; do
 	test_expect_success "$opt requires -v" "

@@ -26,18 +26,18 @@
 
 #include <sys/types.h>
 #include <sys/socket.h>
+#include <sys/wait.h>
 #include <netdb.h>
 #include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <unistd.h>
 
 #include "src/common/err.h"
 #include "src/common/fd.h"
 #include "src/common/hostlist.h"
-#include "src/common/list.h"
 #include "src/common/xmalloc.h"
 #include "src/common/xpoll.h"
 #include "src/pdsh/mod.h"
@@ -71,17 +71,16 @@ static struct rcmd_port {
     { NULL,   0     }
 };
 
+/*
+ *  Result of a check, used as the exit code of the process doing it
+ */
+#define TARGET_UP   10
+#define TARGET_DOWN 11
+
 struct target {
     char *host;
-    bool  up;
-};
-
-/*
- *  A connection in progress to one address of a target
- */
-struct probe {
-    struct target *target;
-    int            fd;
+    pid_t pid;
+    int   status;
 };
 
 static int reachable_opt_v (opt_t *, int, char *);
@@ -204,36 +203,20 @@ static int host_port (char *host)
     return (0);
 }
 
-static void probe_destroy (struct probe *p)
+static void check_alarm (int signum)
 {
-    close (p->fd);
-    Free ((void **) &p);
-}
-
-static int probe_target_is_up (struct probe *p, void *arg)
-{
-    return (p->target->up);
+    _exit (TARGET_DOWN);
 }
 
 /*
- *  Start connecting to every address of target t. Any one of them
- *    answering is enough, since ssh tries each address in turn.
+ *  Start connecting to every address in list ai, and store the sockets
+ *    in xfds. Return the number of sockets, or -1 if connected.
  */
-static void target_connect (struct target *t, int port, List probes)
+static int connect_all (struct addrinfo *ai, struct xpollfd *xfds)
 {
-    struct addrinfo hints, *res, *ai;
-    struct probe *p;
-    char service[16];
-    int fd;
+    int fd, n = 0;
 
-    memset (&hints, 0, sizeof (hints));
-    hints.ai_socktype = SOCK_STREAM;
-    snprintf (service, sizeof (service), "%d", port);
-
-    if (getaddrinfo (t->host, service, &hints, &res) != 0)
-        return;
-
-    for (ai = res; ai != NULL && !t->up; ai = ai->ai_next) {
+    for (; ai != NULL; ai = ai->ai_next) {
         fd = socket (ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (fd < 0) {
             if (errno == EAFNOSUPPORT)
@@ -244,85 +227,99 @@ static void target_connect (struct target *t, int port, List probes)
             errx ("%p: reachable: fcntl: %m\n");
 
         if (connect (fd, ai->ai_addr, ai->ai_addrlen) == 0)
-            t->up = true;
-        else if (errno == EINPROGRESS) {
-            p = Malloc (sizeof (*p));
-            p->target = t;
-            p->fd = fd;
-            list_append (probes, p);
+            return (-1);
+        if (errno != EINPROGRESS) {
+            close (fd);
             continue;
         }
-        close (fd);
+        xfds[n].fd = fd;
+        xfds[n++].events = XPOLLWRITE;
     }
-
-    freeaddrinfo (res);
+    return (n);
 }
 
 /*
- *  Wait up to one second for any probe to finish, and remove those
- *    that have.
+ *  Check one target. Any one of its addresses answering is enough,
+ *    since ssh tries each address in turn.
  */
-static void probes_poll (List probes)
+static int check_target (char *host, int port)
 {
-    int n = list_count (probes);
-    struct xpollfd *xfds = Malloc (n * sizeof (*xfds));
-    ListIterator itr = list_iterator_create (probes);
-    struct probe *p;
-    int i = 0;
+    struct addrinfo hints, *res, *ai;
+    struct xpollfd *xfds;
+    char service[16];
+    int i, n = 0;
 
-    while ((p = list_next (itr))) {
-        xfds[i].fd = p->fd;
-        xfds[i++].events = XPOLLWRITE;
-    }
+    memset (&hints, 0, sizeof (hints));
+    hints.ai_socktype = SOCK_STREAM;
+    snprintf (service, sizeof (service), "%d", port);
 
-    if (xpoll (xfds, n, 1000) < 0) {
-        if (errno != EINTR)
+    if (getaddrinfo (host, service, &hints, &res) != 0)
+        return (TARGET_DOWN);
+
+    for (ai = res; ai != NULL; ai = ai->ai_next)
+        n++;
+    xfds = Malloc (n * sizeof (*xfds));
+
+    if ((n = connect_all (res, xfds)) < 0)
+        return (TARGET_UP);
+
+    while (n > 0) {
+        if (xpoll (xfds, n, -1) < 0) {
+            if (errno == EINTR)
+                continue;
             errx ("%p: reachable: poll: %m\n");
-        goto done;
+        }
+        for (i = n - 1; i >= 0; i--) {
+            int e = 0;
+            socklen_t len = sizeof (e);
+
+            if (!xfds[i].revents)
+                continue;
+            if (!getsockopt (xfds[i].fd, SOL_SOCKET, SO_ERROR, &e, &len) && !e)
+                return (TARGET_UP);
+            close (xfds[i].fd);
+            xfds[i] = xfds[--n];
+        }
     }
-
-    list_iterator_reset (itr);
-    for (i = 0; (p = list_next (itr)); i++) {
-        int e = 0;
-        socklen_t len = sizeof (e);
-
-        if (!xfds[i].revents)
-            continue;
-        if (getsockopt (p->fd, SOL_SOCKET, SO_ERROR, &e, &len) == 0 && !e)
-            p->target->up = true;
-        list_delete (itr);
-    }
-
-  done:
-    list_iterator_destroy (itr);
-    Free ((void **) &xfds);
+    return (TARGET_DOWN);
 }
 
 /*
- *  Check n targets at once
+ *  Check n targets at once, each in its own process, since there is no
+ *    other portable way to put a time limit on getaddrinfo().
  */
 static void check_targets (struct target *targets, int n)
 {
-    List probes = list_create ((ListDelF) probe_destroy);
-    time_t start;
-    int i, port;
+    int i, port, status;
+
+    /*  waitpid() fails if the caller of pdsh ignores SIGCHLD */
+    signal (SIGCHLD, SIG_DFL);
 
     for (i = 0; i < n; i++) {
-        if ((port = host_port (targets[i].host)) > 0)
-            target_connect (&targets[i], port, probes);
-        else
-            targets[i].up = true;
+        targets[i].pid = 0;
+        targets[i].status = TARGET_UP;
+        if ((port = host_port (targets[i].host)) == 0)
+            continue;
+        if ((targets[i].pid = fork ()) < 0)
+            errx ("%p: reachable: fork: %m\n");
+        if (targets[i].pid == 0) {
+            signal (SIGALRM, check_alarm);
+            alarm (check_timeout);
+            _exit (check_target (targets[i].host, port));
+        }
     }
 
-    start = time (NULL);
-    while (start + check_timeout >= time (NULL)) {
-        list_delete_all (probes, (ListFindF) probe_target_is_up, NULL);
-        if (list_is_empty (probes))
-            break;
-        probes_poll (probes);
+    for (i = 0; i < n; i++) {
+        if (targets[i].pid == 0)
+            continue;
+        while (waitpid (targets[i].pid, &status, 0) < 0) {
+            if (errno != EINTR)
+                errx ("%p: reachable: waitpid: %m\n");
+        }
+        if (!WIFEXITED (status) || WEXITSTATUS (status) < TARGET_UP)
+            errx ("%p: reachable: failed to check %S\n", targets[i].host);
+        targets[i].status = WEXITSTATUS (status);
     }
-
-    list_destroy (probes);
 }
 
 static void report_down_hosts (hostlist_t down, FILE *fp)
@@ -384,13 +381,12 @@ static int mod_reachable_postop (opt_t *opt)
             if (!(host = hostlist_shift (opt->wcoll)))
                 break;
             targets[n].host = host;
-            targets[n].up = false;
         }
 
         check_targets (targets, n);
 
         for (i = 0; i < n; i++) {
-            hostlist_push_host (targets[i].up ? up : down, targets[i].host);
+            hostlist_push_host (targets[i].status == TARGET_UP ? up : down, targets[i].host);
             free (targets[i].host);
         }
     } while (n > 0);
