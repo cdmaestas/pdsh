@@ -1,6 +1,19 @@
 This file describes changes in recent versions of pdsh. It primarily
 documents those changes that are of interest to users and admins.
 
+* Changes in pdsh-2.37 (unreleased)
+===================================
+ -- build ssh module by default, and rsh only with --with-rsh
+ -- use ssh instead of rsh by default if both are installed
+ -- add reachable module: -v excludes targets that do not answer
+ -- add nodeclass module: -n targets GPFS node classes and node numbers
+ -- ssh: fix segfault if ssh can not be started
+ -- close sockets if a command can not be started
+ -- fix garbled error messages from modules on Mac OSX
+ -- fix build with newer compilers and glibc
+ -- fix text missing from genders -X in pdsh(1)
+ -- add Debian packaging
+
 * Changes in pdsh-2.36 (2025-01-12)
 ===================================
  -- fix build on C23 compiler (Egbert Eich)
