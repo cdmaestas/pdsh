@@ -1,0 +1,140 @@
+# Build packages, and publish them when a tag such as pdsh-2.36-4.cdm1 is
+# pushed. The part before the dash must match the version in pdsh.spec, and
+# the part after it is the package release:
+#
+#   git tag -a -m pdsh-2.36-4.cdm1 pdsh-2.36-4.cdm1
+#   git push origin pdsh-2.36-4.cdm1
+#
+# Pull requests that change the packaging build and test the packages, but
+# do not publish them.
+on:
+  push:
+    tags: ['pdsh-*.cdm*']
+  pull_request:
+    paths:
+    - .github/release-notes.md
+    - .github/scripts/**
+    - .github/workflows/release.yml
+    - debian/**
+    - pdsh.spec
+  workflow_dispatch:
+name: release
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        persist-credentials: false
+    - name: get version
+      id: version
+      run: |
+        version=$(awk '/^Version:/ { print $2 }' pdsh.spec)
+        release=0.test
+        if [[ $GITHUB_REF == refs/tags/* ]]; then
+          if ! [[ $GITHUB_REF_NAME =~ ^pdsh-([0-9.]+)-([0-9]+\.cdm[0-9]+)$ ]]; then
+            echo "::error::$GITHUB_REF_NAME is not like pdsh-2.36-4.cdm1"
+            exit 1
+          fi
+          if [[ ${BASH_REMATCH[1]} != "$version" ]]; then
+            echo "::error::pdsh.spec is for version $version"
+            exit 1
+          fi
+          release=${BASH_REMATCH[2]}
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "release=$release" >> "$GITHUB_OUTPUT"
+
+  packages:
+    name: ${{ matrix.image }} ${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86-64, arm64]
+        image:
+        - almalinux:8
+        - almalinux:9
+        - almalinux:10
+        - fedora:latest
+        - debian:12
+        - debian:13
+        - ubuntu:22.04
+        - ubuntu:24.04
+        include:
+        - script: rpm.sh
+        - {image: 'debian:12', script: deb.sh}
+        - {image: 'debian:13', script: deb.sh}
+        - {image: 'ubuntu:22.04', script: deb.sh}
+        - {image: 'ubuntu:24.04', script: deb.sh}
+    env:
+      IMAGE: ${{ matrix.image }}
+      SCRIPT: ${{ matrix.script }}
+      VERSION: ${{ needs.version.outputs.version }}
+      RELEASE: ${{ needs.version.outputs.release }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: build
+      run: >
+        mkdir ../out &&
+        docker run --rm -v "$PWD:/src:ro" -v "$PWD/../out:/out" "$IMAGE"
+        "/src/.github/scripts/$SCRIPT" build "$VERSION" "$RELEASE"
+    - name: install and run
+      run: >
+        docker run --rm -v "$PWD:/src:ro" -v "$PWD/../out:/out:ro" "$IMAGE"
+        "/src/.github/scripts/$SCRIPT" test "$VERSION" "$RELEASE"
+    - name: collect packages
+      id: collect
+      run: |
+        mv ../out packages
+        ls -l packages
+        echo "name=packages-${IMAGE/:/-}" >> "$GITHUB_OUTPUT"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ${{ steps.collect.outputs.name }}-${{ matrix.arch }}
+        path: packages/*
+        if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: packages
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: packages-*
+        path: packages
+        merge-multiple: true
+    - name: checksums
+      run: cd packages && sha256sum -- *.rpm *.deb | tee SHA256SUMS
+    # Clear the pre-release flag on the release page once the packages
+    # have been tried.
+    - name: create release
+      run: >
+        gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease
+        --title "$GITHUB_REF_NAME" --notes-file .github/release-notes.md
+        packages/*
